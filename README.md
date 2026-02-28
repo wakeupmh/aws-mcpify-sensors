@@ -83,7 +83,23 @@ TEST_THING_NAME=esp32-01 \
 npx ts-node scripts/test-connection.ts
 ```
 
-See [docs/HOW_TO_INTEGRATE.md](docs/HOW_TO_INTEGRATE.md) for the full step-by-step walkthrough.
+See [docs/HOW_TO_INTEGRATE.md](docs/HOW_TO_INTEGRATE.md) for the full step-by-step walkthrough, and [docs/consuming-the-gateway.md](docs/consuming-the-gateway.md) for how to connect Claude Desktop, Claude Code, the Anthropic SDK, or the OpenAI SDK.
+
+## Usage
+
+Once deployed, talk to your sensors:
+
+```bash
+# Anthropic SDK agent — natural language over MCP
+GATEWAY_URL=<url> CLIENT_ID=<id> CLIENT_SECRET=<secret> \
+COGNITO_TOKEN_URL=<domain>/oauth2/token \
+ANTHROPIC_API_KEY=<key> \
+npx ts-node scripts/agent.ts "What is the humidity on esp32-01?"
+```
+
+Or connect Claude Desktop / Claude Code directly via the stdio proxy in `scripts/mcp-proxy.ts`.
+
+See [docs/consuming-the-gateway.md](docs/consuming-the-gateway.md) for Claude Desktop config, Claude Code MCP config, OpenAI SDK, LangChain, and raw HTTP examples.
 
 ## Development
 
