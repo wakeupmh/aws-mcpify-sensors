@@ -1,0 +1,15 @@
+# Worktrees
+.worktrees/
+
+# Node
+node_modules/
+dist/
+cdk.out/
+*.d.ts
+*.js.map
+
+# CDK
+cdk.context.json
+
+# IDE
+.DS_Store
