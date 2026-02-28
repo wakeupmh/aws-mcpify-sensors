@@ -1,4 +1,5 @@
 #!/usr/bin/env npx ts-node
+export {};
 /**
  * Post-deploy smoke test.
  * Usage:
