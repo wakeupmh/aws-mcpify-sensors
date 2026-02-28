@@ -8,6 +8,7 @@
     "cdk": "cdk"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.78.0",
     "@aws-sdk/client-iot": "^3.0.0",
     "@aws-sdk/client-iot-data-plane": "^3.0.0",
     "@aws-sdk/client-secrets-manager": "^3.1000.0",
