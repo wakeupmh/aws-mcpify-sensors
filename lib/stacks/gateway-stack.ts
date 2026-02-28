@@ -15,6 +15,8 @@ export interface GatewayStackProps extends cdk.StackProps {
 }
 
 export class GatewayStack extends cdk.Stack {
+  public readonly gatewayUrl: string;
+
   constructor(scope: Construct, id: string, props: GatewayStackProps) {
     super(scope, id, props);
 
@@ -147,6 +149,8 @@ export class GatewayStack extends cdk.Stack {
         },
       });
     });
+
+    this.gatewayUrl = gateway.attrGatewayUrl;
 
     new cdk.CfnOutput(this, "GatewayUrl", {
       value: gateway.attrGatewayUrl,
