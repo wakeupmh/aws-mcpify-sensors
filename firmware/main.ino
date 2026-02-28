@@ -77,6 +77,17 @@ void connectWifi() {
     Serial.print(".");
   }
   Serial.printf("\nWiFi connected: %s\n", WiFi.localIP().toString().c_str());
+
+  // Sync NTP for real wall-clock timestamps
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  Serial.print("Waiting for NTP sync");
+  time_t now = time(nullptr);
+  while (now < 1609459200) { // 2021-01-01 — sanity check
+    delay(500);
+    Serial.print(".");
+    now = time(nullptr);
+  }
+  Serial.printf("\nNTP synced: %ld\n", (long)now);
 }
 
 void connectAWS() {
@@ -105,7 +116,7 @@ void publishShadow(float humidity, int moisture) {
   JsonObject reported = state.createNestedObject("reported");
   reported["humidity"] = humidity;
   reported["moisture"] = moisture;
-  reported["timestamp"] = millis() / 1000;
+  reported["timestamp"] = (unsigned long)time(nullptr);
 
   char buf[256];
   serializeJson(doc, buf);

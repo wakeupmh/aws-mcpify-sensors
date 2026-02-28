@@ -88,7 +88,7 @@ export class GatewayStack extends cdk.Stack {
       {
         toolName: "publish_command",
         description:
-          "Send a command to an ESP32 device via MQTT topic devices/{thingName}/cmd",
+          "Send a command to an ESP32 device via MQTT. Currently only { action: 'reset' } is supported by the firmware (restarts the device). Other payloads will be delivered but silently ignored.",
         inputSchema: {
           type: "object",
           properties: {
@@ -98,7 +98,8 @@ export class GatewayStack extends cdk.Stack {
             },
             payload: {
               type: "object",
-              description: "Command payload to send, e.g. { action: 'reset' }",
+              description:
+                "Command payload JSON. Use { action: 'reset' } to restart the device.",
             },
           },
           required: ["thingName", "payload"],

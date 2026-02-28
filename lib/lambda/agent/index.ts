@@ -1,5 +1,8 @@
 import { Agent, tool } from "@strands-agents/sdk";
-import { BedrockModel } from "@strands-agents/sdk/bedrock";
+// Workaround: SDK is ESM-only; "@strands-agents/sdk/bedrock" subpath export
+// doesn't resolve under TypeScript's "node" moduleResolution.
+// TODO: revert to "@strands-agents/sdk/bedrock" when migrating to ESM.
+import { BedrockModel } from "@strands-agents/sdk/dist/src/models/bedrock";
 import {
   CognitoIdentityProviderClient,
   DescribeUserPoolClientCommand,
@@ -20,8 +23,9 @@ async function getClientSecret(): Promise<string> {
       ClientId: process.env.CLIENT_ID!,
     })
   );
-  clientSecret = res.UserPoolClient?.ClientSecret ?? "";
-  return clientSecret;
+  const secret = res.UserPoolClient?.ClientSecret ?? "";
+  clientSecret = secret;
+  return secret;
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -59,6 +63,8 @@ async function getToken(): Promise<string> {
 
 // ── MCP calls ─────────────────────────────────────────────────────────────────
 
+let rpcId = 0;
+
 async function gatewayCall(toolName: string, args: object): Promise<string> {
   const token = await getToken();
   const res = await fetch(process.env.GATEWAY_URL!, {
@@ -69,7 +75,7 @@ async function gatewayCall(toolName: string, args: object): Promise<string> {
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
-      id: 1,
+      id: ++rpcId,
       method: "tools/call",
       params: { name: toolName, arguments: args },
     }),
@@ -103,10 +109,10 @@ const tools = [
   tool({
     name: "publish_command",
     description:
-      "Send a command to an ESP32 via MQTT. Use { action: 'reset' } to restart.",
+      "Send a command to an ESP32 via MQTT. Currently only { action: 'reset' } is supported (restarts the device). Other payloads are delivered but silently ignored by the firmware.",
     inputSchema: z.object({
       thingName: z.string(),
-      payload: z.record(z.unknown()).describe("Command payload JSON"),
+      payload: z.record(z.string(), z.unknown()).describe("Command payload JSON"),
     }),
     callback: async ({ thingName, payload }) =>
       gatewayCall("publish_command", { thingName, payload }),

@@ -15,7 +15,7 @@ export {};
  *         "env": {
  *           "GATEWAY_URL": "<GatewayUrl>",
  *           "CLIENT_ID": "<UserPoolClientId>",
- *           "CLIENT_SECRET": "<secret>",
+ *           "USER_POOL_ID": "<UserPoolId>",
  *           "COGNITO_TOKEN_URL": "<CognitoDomain>/oauth2/token"
  *         }
  *       }
@@ -23,16 +23,39 @@ export {};
  *   }
  */
 
+import {
+  CognitoIdentityProviderClient,
+  DescribeUserPoolClientCommand,
+} from "@aws-sdk/client-cognito-identity-provider";
+
 const GATEWAY_URL = process.env.GATEWAY_URL!;
 const CLIENT_ID = process.env.CLIENT_ID!;
-const CLIENT_SECRET = process.env.CLIENT_SECRET!;
+const USER_POOL_ID = process.env.USER_POOL_ID!;
 const COGNITO_TOKEN_URL = process.env.COGNITO_TOKEN_URL!;
 
-if (!GATEWAY_URL || !CLIENT_ID || !CLIENT_SECRET || !COGNITO_TOKEN_URL) {
+if (!GATEWAY_URL || !CLIENT_ID || !USER_POOL_ID || !COGNITO_TOKEN_URL) {
   process.stderr.write(
-    "mcp-proxy: missing env vars GATEWAY_URL, CLIENT_ID, CLIENT_SECRET, COGNITO_TOKEN_URL\n"
+    "mcp-proxy: missing env vars GATEWAY_URL, CLIENT_ID, USER_POOL_ID, COGNITO_TOKEN_URL\n"
   );
   process.exit(1);
+}
+
+// ── Client secret (fetched once from Cognito, cached) ────────────────────────
+
+const cognitoClient = new CognitoIdentityProviderClient({});
+let clientSecret: string | null = null;
+
+async function getClientSecret(): Promise<string> {
+  if (clientSecret) return clientSecret;
+  const res = await cognitoClient.send(
+    new DescribeUserPoolClientCommand({
+      UserPoolId: USER_POOL_ID,
+      ClientId: CLIENT_ID,
+    })
+  );
+  const secret = res.UserPoolClient?.ClientSecret ?? "";
+  clientSecret = secret;
+  return secret;
 }
 
 // ── Token cache ───────────────────────────────────────────────────────────────
@@ -44,7 +67,8 @@ async function getToken(): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > now + 60_000) {
     return cachedToken.value;
   }
-  const creds = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64");
+  const secret = await getClientSecret();
+  const creds = Buffer.from(`${CLIENT_ID}:${secret}`).toString("base64");
   const res = await fetch(COGNITO_TOKEN_URL, {
     method: "POST",
     headers: {

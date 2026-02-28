@@ -22,9 +22,6 @@ export const handler = async (event: {
     );
     return { success: true, topic };
   } catch (e: any) {
-    if (e.name === "ResourceNotFoundException") {
-      return { error: "device_not_found", thingName };
-    }
     return { error: "iot_error", message: e.message };
   }
 };

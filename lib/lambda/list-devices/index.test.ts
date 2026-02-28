@@ -28,6 +28,23 @@ test("returns empty array when no devices registered", async () => {
   expect(result).toEqual({ devices: [] });
 });
 
+test("paginates through all results", async () => {
+  iotMock
+    .on(ListThingsCommand)
+    .resolvesOnce({
+      things: [{ thingName: "esp32-01" }],
+      nextToken: "page2",
+    })
+    .resolvesOnce({
+      things: [{ thingName: "esp32-02" }],
+    });
+
+  const result = await handler({});
+
+  expect(result).toEqual({ devices: ["esp32-01", "esp32-02"] });
+  expect(iotMock).toHaveReceivedCommandTimes(ListThingsCommand, 2);
+});
+
 test("returns iot_error for unexpected errors", async () => {
   iotMock.on(ListThingsCommand).rejects(new Error("service error"));
 

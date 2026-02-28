@@ -7,23 +7,32 @@ export {};
  * Usage:
  *   GATEWAY_URL=<url> \
  *   CLIENT_ID=<id> \
- *   CLIENT_SECRET=<secret> \
+ *   USER_POOL_ID=<pool-id> \
  *   COGNITO_TOKEN_URL=<domain>/oauth2/token \
  *   npx ts-node scripts/agent.ts "What's the current humidity on esp32-01?"
  *
+ * The client secret is fetched securely via Cognito DescribeUserPoolClient
+ * (requires cognito-idp:DescribeUserPoolClient permission).
  * Uses AWS credentials from the environment (env vars, ~/.aws/credentials, or IAM role).
  * Set AWS_REGION if not us-east-1.
  */
 
 import { Agent, tool } from "@strands-agents/sdk";
-import { BedrockModel } from "@strands-agents/sdk/bedrock";
+// Workaround: SDK is ESM-only; "@strands-agents/sdk/bedrock" subpath export
+// doesn't resolve under TypeScript's "node" moduleResolution.
+// TODO: revert to "@strands-agents/sdk/bedrock" when migrating to ESM.
+import { BedrockModel } from "@strands-agents/sdk/dist/src/models/bedrock";
+import {
+  CognitoIdentityProviderClient,
+  DescribeUserPoolClientCommand,
+} from "@aws-sdk/client-cognito-identity-provider";
 import { z } from "zod";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
 const GATEWAY_URL = requireEnv("GATEWAY_URL");
 const CLIENT_ID = requireEnv("CLIENT_ID");
-const CLIENT_SECRET = requireEnv("CLIENT_SECRET");
+const USER_POOL_ID = requireEnv("USER_POOL_ID");
 const COGNITO_TOKEN_URL = requireEnv("COGNITO_TOKEN_URL");
 
 // Nova Lite — fast and cost-efficient; override with BEDROCK_MODEL_ID env var
@@ -39,6 +48,24 @@ function requireEnv(name: string): string {
   return val;
 }
 
+// ── Client secret (fetched once from Cognito, cached) ────────────────────────
+
+const cognito = new CognitoIdentityProviderClient({});
+let clientSecret: string | null = null;
+
+async function getClientSecret(): Promise<string> {
+  if (clientSecret) return clientSecret;
+  const res = await cognito.send(
+    new DescribeUserPoolClientCommand({
+      UserPoolId: USER_POOL_ID,
+      ClientId: CLIENT_ID,
+    })
+  );
+  const secret = res.UserPoolClient?.ClientSecret ?? "";
+  clientSecret = secret;
+  return secret;
+}
+
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
@@ -48,7 +75,8 @@ async function getToken(): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > now + 60_000) {
     return cachedToken.value;
   }
-  const credentials = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString(
+  const secret = await getClientSecret();
+  const credentials = Buffer.from(`${CLIENT_ID}:${secret}`).toString(
     "base64"
   );
   const res = await fetch(COGNITO_TOKEN_URL, {
@@ -73,6 +101,8 @@ async function getToken(): Promise<string> {
 
 // ── MCP gateway calls ─────────────────────────────────────────────────────────
 
+let rpcId = 0;
+
 async function gatewayCall(toolName: string, args: object): Promise<string> {
   const token = await getToken();
   const res = await fetch(GATEWAY_URL, {
@@ -83,7 +113,7 @@ async function gatewayCall(toolName: string, args: object): Promise<string> {
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
-      id: 1,
+      id: ++rpcId,
       method: "tools/call",
       params: { name: toolName, arguments: args },
     }),
@@ -119,10 +149,10 @@ const getSensorReadings = tool({
 const publishCommand = tool({
   name: "publish_command",
   description:
-    "Send a command to an ESP32 device via MQTT. Use payload { action: 'reset' } to restart.",
+    "Send a command to an ESP32 via MQTT. Currently only { action: 'reset' } is supported (restarts the device). Other payloads are delivered but silently ignored by the firmware.",
   inputSchema: z.object({
     thingName: z.string().describe("IoT thing name of the ESP32 device"),
-    payload: z.record(z.unknown()).describe("Command payload JSON object"),
+    payload: z.record(z.string(), z.unknown()).describe("Command payload JSON object"),
   }),
   callback: async ({ thingName, payload }) =>
     gatewayCall("publish_command", { thingName, payload }),

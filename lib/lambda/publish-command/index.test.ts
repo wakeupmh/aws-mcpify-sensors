@@ -25,16 +25,8 @@ test("publishes command to device topic", async () => {
   });
 });
 
-test("returns device_not_found when thing does not exist", async () => {
-  const err = Object.assign(new Error("Not found"), {
-    name: "ResourceNotFoundException",
-  });
-  iotMock.on(PublishCommand).rejects(err);
-
-  const result = await handler({ thingName: "ghost", payload: {} });
-
-  expect(result).toEqual({ error: "device_not_found", thingName: "ghost" });
-});
+// No device_not_found test: MQTT Publish at QoS 0 is fire-and-forget —
+// the broker accepts the message regardless of whether the device exists.
 
 test("returns iot_error for unexpected errors", async () => {
   iotMock.on(PublishCommand).rejects(new Error("throttled"));
